@@ -1,6 +1,9 @@
-from passlib.hash import bcrypt
+from passlib.context import CryptContext
 from sqlalchemy.orm import Session
+
 from db import User, SessionLocal
+
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 def get_db():
     db = SessionLocal()
@@ -9,9 +12,23 @@ def get_db():
     finally:
         db.close()
 
-def create_user(db: Session, username: str, email: str, password: str, role="user"):
-    hashed_pw = bcrypt.hash(password)
-    user = User(username=username, email=email, hashed_password=hashed_pw, role=role, is_admin=(role == "admin"))
+def get_password_hash(password: str) -> str:
+    return pwd_context.hash(password)
+
+
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    return pwd_context.verify(plain_password, hashed_password)
+
+
+def create_user(db: Session, username: str, email: str, password: str, role: str = "user"):
+    hashed_pw = get_password_hash(password)
+    user = User(
+        username=username,
+        email=email,
+        hashed_password=hashed_pw,
+        role=role,
+        is_admin=(role == "admin"),
+    )
     db.add(user)
     db.commit()
     db.refresh(user)
@@ -19,7 +36,7 @@ def create_user(db: Session, username: str, email: str, password: str, role="use
 
 def authenticate_user(db: Session, email: str, password: str):
     user = db.query(User).filter(User.email == email).first()
-    if not user or not bcrypt.verify(password, user.hashed_password):
+    if not user or not verify_password(password, user.hashed_password):
         return None
     return user
 
